@@ -36,7 +36,9 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.TGDRIVE_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tgdrive.jks"
+            # Tolerate stray spaces, line breaks or quotes picked up while copy-pasting.
+            printf %s "$KEYSTORE_BASE64" | tr -d '[:space:]"' | base64 -d > "$RUNNER_TEMP/tgdrive.jks" \
+              || { echo "::error::TGDRIVE_KEYSTORE_BASE64 is not valid base64. Re-copy the long line from tgdrive-secrets.txt (the whole line, nothing else)."; exit 1; }
             echo "path=$RUNNER_TEMP/tgdrive.jks" >> "$GITHUB_OUTPUT"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
