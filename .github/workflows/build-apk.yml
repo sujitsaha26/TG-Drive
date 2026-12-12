@@ -69,20 +69,31 @@ jobs:
           TGDRIVE_KEY_PASSWORD: ${{ secrets.TGDRIVE_KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
-      # The APK goes to GitHub Releases (does not use the Actions storage quota),
-      # not to workflow artifacts.
+      # The APK goes to GitHub Releases (does not use the Actions storage quota), not to
+      # workflow artifacts. If the RELEASES_TOKEN secret exists, it is published to the public
+      # "TG-Drive-Releases" repo so the app can find and download updates without logging in.
       - name: Publish release
         if: steps.key.outputs.signed == 'true' && github.event_name != 'pull_request'
         env:
-          GH_TOKEN: ${{ github.token }}
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
         run: |
+          if [ -n "$RELEASES_TOKEN" ]; then
+            export GH_TOKEN="$RELEASES_TOKEN"
+            REPO="$OWNER/TG-Drive-Releases"
+          else
+            export GH_TOKEN="${{ github.token }}"
+            REPO="$GITHUB_REPOSITORY"
+            echo "::warning::No RELEASES_TOKEN secret: publishing to the private repo, so in-app updates will not find it."
+          fi
           TAG="v0.1.${GITHUB_RUN_NUMBER}"
           cp app/build/outputs/apk/release/app-release.apk "TGDrive-${TAG}.apk"
-          gh release create "$TAG" "TGDrive-${TAG}.apk" \
+          gh release create "$TAG" "TGDrive-${TAG}.apk" --repo "$REPO" \
             --title "TG Drive ${TAG}" \
             --notes "Automated build ${TAG}" \
             --latest
           # Keep only the 3 newest releases so storage never fills up.
-          gh release list --limit 100 --json tagName --jq '.[3:][].tagName' | while read -r old; do
-            [ -n "$old" ] && gh release delete "$old" --cleanup-tag --yes
+          gh release list --repo "$REPO" --limit 100 --json tagName,isDraft \
+            --jq '[.[] | select(.isDraft | not)] | .[3:][].tagName' | while read -r old; do
+            [ -n "$old" ] && gh release delete "$old" --repo "$REPO" --cleanup-tag --yes
           done

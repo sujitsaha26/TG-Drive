@@ -1,0 +1,69 @@
+package com.tgdrive.app.update
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun UpdateCard(
+    state: UpdateState,
+    onCheck: () -> Unit,
+    onInstall: (UpdateInfo) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("App updates", style = MaterialTheme.typography.titleMedium)
+            when (state) {
+                UpdateState.Idle -> {
+                    OutlinedButton(onClick = onCheck) { Text("Check for updates") }
+                }
+                UpdateState.Checking -> {
+                    Text("Checking...")
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                UpdateState.UpToDate -> {
+                    Text("You have the latest version.")
+                    OutlinedButton(onClick = onCheck) { Text("Check again") }
+                }
+                UpdateState.NoRelease -> {
+                    Text("No published version found yet.")
+                    OutlinedButton(onClick = onCheck) { Text("Check again") }
+                }
+                is UpdateState.Available -> {
+                    Text("New version ${state.info.versionName} is available (${state.info.sizeBytes / 1_000_000} MB).")
+                    Button(onClick = { onInstall(state.info) }) { Text("Update now") }
+                }
+                is UpdateState.NeedsPermission -> {
+                    Text("Allow TG Drive to install updates in the screen that just opened, then come back and press the button.")
+                    Button(onClick = { onInstall(state.info) }) { Text("Update now") }
+                }
+                is UpdateState.Downloading -> {
+                    Text("Downloading ${(state.progress * 100).toInt()}%")
+                    LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+                }
+                UpdateState.Installing -> {
+                    Text("Installing... confirm if Android asks.")
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                is UpdateState.Failed -> {
+                    Text(state.message, color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = onCheck) { Text("Try again") }
+                }
+            }
+        }
+    }
+}
