@@ -18,14 +18,17 @@ object ApkInstaller {
             listFiles()?.forEach { it.delete() }
         }
         val target = File(dir, "TGDrive-${info.versionName}.apk")
+        var expectedSize = 0L
         val conn = URL(info.apkUrl).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 30_000
+            conn.setRequestProperty("User-Agent", "TGDrive-updater")
             if (conn.responseCode != 200) {
                 throw IllegalStateException("Download failed (code ${conn.responseCode})")
             }
             val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.sizeBytes
+            expectedSize = total
             conn.inputStream.use { input ->
                 target.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -42,7 +45,7 @@ object ApkInstaller {
         } finally {
             conn.disconnect()
         }
-        if (info.sizeBytes > 0 && target.length() != info.sizeBytes) {
+        if (expectedSize > 0 && target.length() != expectedSize) {
             target.delete()
             throw IllegalStateException("Downloaded file is incomplete, please try again")
         }

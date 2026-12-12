@@ -23,6 +23,20 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun redirectLocationGivesTag() {
+        assertEquals(
+            "v0.1.16",
+            UpdateChecker.tagFromLocation("https://github.com/o/r/releases/tag/v0.1.16"),
+        )
+    }
+
+    @Test
+    fun locationWithoutTagGivesNull() {
+        assertNull(UpdateChecker.tagFromLocation("https://github.com/o/r/releases"))
+        assertNull(UpdateChecker.tagFromLocation(null))
+    }
+
+    @Test
     fun garbageTagGivesNull() {
         assertNull(UpdateChecker.versionCodeFromTag("latest"))
     }

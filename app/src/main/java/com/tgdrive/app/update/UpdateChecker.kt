@@ -1,6 +1,5 @@
 package com.tgdrive.app.update
 
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -9,6 +8,7 @@ data class UpdateInfo(
     val versionName: String,
     val versionCode: Int,
     val apkUrl: String,
+    /** 0 when unknown (the size is then taken from the download itself). */
     val sizeBytes: Long,
 )
 
@@ -26,37 +26,40 @@ object UpdateChecker {
         tag.trim().removePrefix("v").split('.').lastOrNull()?.toIntOrNull()
 
     /**
-     * Asks GitHub for the newest release. Blocking: call from a background thread.
-     * Returns null when nothing has been published yet.
+     * GitHub answers ".../releases/latest" with a redirect to ".../releases/tag/<tag>".
+     * Returns that tag, or null if the address does not point at a release.
+     */
+    fun tagFromLocation(location: String?): String? {
+        if (location == null) return null
+        val tag = location.substringAfter("/releases/tag/", "").substringBefore('?').trim('/')
+        return tag.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Finds the newest release WITHOUT the GitHub API (whose logged-out limit of 60 requests an hour
+     * is shared by everyone on the same mobile network and often runs out). Blocking: call from a
+     * background thread. Returns null when nothing has been published yet.
      */
     fun fetchLatest(): UpdateInfo? {
-        val url = URL("https://api.github.com/repos/${UpdateConfig.RELEASES_REPO}/releases/latest")
-        val conn = url.openConnection() as HttpURLConnection
+        val repo = UpdateConfig.RELEASES_REPO
+        val conn = URL("https://github.com/$repo/releases/latest").openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 15_000
-            conn.setRequestProperty("Accept", "application/vnd.github+json")
-            when (val code = conn.responseCode) {
-                200 -> Unit
-                404 -> return null
-                else -> throw IllegalStateException("GitHub answered with code $code")
-            }
-            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            val tag = json.getString("tag_name")
+            conn.instanceFollowRedirects = false
+            conn.setRequestProperty("User-Agent", "TGDrive-updater")
+            val code = conn.responseCode
+            if (code == 404) return null
+            if (code !in 300..399) throw IllegalStateException("GitHub answered with code $code")
+            val tag = tagFromLocation(conn.getHeaderField("Location")) ?: return null
             val versionCode = versionCodeFromTag(tag) ?: return null
-            val assets = json.getJSONArray("assets")
-            for (i in 0 until assets.length()) {
-                val asset = assets.getJSONObject(i)
-                if (asset.getString("name").endsWith(".apk")) {
-                    return UpdateInfo(
-                        versionName = tag.removePrefix("v"),
-                        versionCode = versionCode,
-                        apkUrl = asset.getString("browser_download_url"),
-                        sizeBytes = asset.getLong("size"),
-                    )
-                }
-            }
-            return null
+            return UpdateInfo(
+                versionName = tag.removePrefix("v"),
+                versionCode = versionCode,
+                // CI always names the file TGDrive-<tag>.apk
+                apkUrl = "https://github.com/$repo/releases/download/$tag/TGDrive-$tag.apk",
+                sizeBytes = 0,
+            )
         } finally {
             conn.disconnect()
         }

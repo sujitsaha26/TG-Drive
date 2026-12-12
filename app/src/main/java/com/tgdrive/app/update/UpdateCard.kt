@@ -44,7 +44,7 @@ fun UpdateCard(
                     OutlinedButton(onClick = onCheck) { Text("Check again") }
                 }
                 is UpdateState.Available -> {
-                    Text("New version ${state.info.versionName} is available (${state.info.sizeBytes / 1_000_000} MB).")
+                    Text("New version ${state.info.versionName} is available.")
                     Button(onClick = { onInstall(state.info) }) { Text("Update now") }
                 }
                 is UpdateState.NeedsPermission -> {
