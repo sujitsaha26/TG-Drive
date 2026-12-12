@@ -25,6 +25,14 @@ sealed interface AuthState {
     data class Unsupported(val what: String) : AuthState
 }
 
+/** The private channel where TG Drive keeps your files. */
+sealed interface StorageState {
+    data object Unknown : StorageState
+    data object NotCreated : StorageState
+    data object Creating : StorageState
+    data class Ready(val title: String) : StorageState
+}
+
 /**
  * Owns the one TDLib client and turns TDLib's login steps into a simple [AuthState].
  * The phone number, code and password are only ever typed into the app and passed straight to TDLib;
@@ -42,6 +50,9 @@ class TelegramManager(private val context: Context) {
 
     private val _userName = MutableStateFlow<String?>(null)
     val userName: StateFlow<String?> = _userName.asStateFlow()
+
+    private val _storage = MutableStateFlow<StorageState>(StorageState.Unknown)
+    val storage: StateFlow<StorageState> = _storage.asStateFlow()
 
     @Volatile private var client: Client? = null
     @Volatile private var restartAfterClose = false
@@ -84,8 +95,46 @@ class TelegramManager(private val context: Context) {
         send(TdApi.CheckAuthenticationPassword(password))
     }
 
+    /** Creates the private channel (no public link) that will hold your files. */
+    fun createStorageChannel() {
+        if (_storage.value is StorageState.Creating) return
+        _error.value = null
+        _storage.value = StorageState.Creating
+        val query = TdApi.CreateNewSupergroupChat()
+        query.title = STORAGE_TITLE
+        query.isChannel = true
+        query.description = "Private storage for TG Drive. Do not delete this channel."
+        client?.send(query, Client.ResultHandler { result ->
+            if (result is TdApi.Chat) {
+                store.putString(KEY_STORAGE, result.id.toString())
+                _storage.value = StorageState.Ready(result.title)
+            } else {
+                _storage.value = StorageState.NotCreated
+                if (result is TdApi.Error) _error.value = friendlyError(result)
+            }
+        })
+    }
+
+    /** After login: check that the channel we created earlier still exists. */
+    private fun loadStorage() {
+        val id = store.getString(KEY_STORAGE)?.toLongOrNull()
+        if (id == null) {
+            _storage.value = StorageState.NotCreated
+            return
+        }
+        client?.send(TdApi.GetChat(id), Client.ResultHandler { result ->
+            if (result is TdApi.Chat) {
+                _storage.value = StorageState.Ready(result.title)
+            } else {
+                store.remove(KEY_STORAGE)
+                _storage.value = StorageState.NotCreated
+            }
+        })
+    }
+
     fun logOut() {
         _error.value = null
+        store.remove(KEY_STORAGE)
         restartAfterClose = true
         _auth.value = AuthState.LoggingOut
         send(TdApi.LogOut())
@@ -129,6 +178,7 @@ class TelegramManager(private val context: Context) {
                 _error.value = null
                 _auth.value = AuthState.Ready
                 loadMe()
+                loadStorage()
             }
             is TdApi.AuthorizationStateLoggingOut -> _auth.value = AuthState.LoggingOut
             is TdApi.AuthorizationStateClosing -> Unit
@@ -163,6 +213,7 @@ class TelegramManager(private val context: Context) {
     private fun onClosed() {
         client = null
         _userName.value = null
+        _storage.value = StorageState.Unknown
         when {
             forgetCredentialsAfterClose -> {
                 forgetCredentialsAfterClose = false
@@ -235,5 +286,7 @@ class TelegramManager(private val context: Context) {
         const val KEY_API_ID = "api_id"
         const val KEY_API_HASH = "api_hash"
         const val KEY_DB = "db_key"
+        const val KEY_STORAGE = "storage_chat_id"
+        const val STORAGE_TITLE = "TG Drive Storage"
     }
 }

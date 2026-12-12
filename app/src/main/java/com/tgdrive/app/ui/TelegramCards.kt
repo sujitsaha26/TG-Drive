@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.tgdrive.app.telegram.ApiCredentials
 import com.tgdrive.app.telegram.ApiCredentialsParser
 import com.tgdrive.app.telegram.AuthState
+import com.tgdrive.app.telegram.StorageState
 
 @Composable
 fun LoginCard(
@@ -146,6 +147,9 @@ fun LoginCard(
 @Composable
 fun ConnectedCard(
     userName: String?,
+    storage: StorageState,
+    error: String?,
+    onCreateStorage: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -156,6 +160,19 @@ fun ConnectedCard(
         ) {
             Text("Telegram connected", style = MaterialTheme.typography.titleMedium)
             Text("Signed in as ${userName ?: "..."}.")
+            when (storage) {
+                StorageState.Unknown -> Text("Checking your storage channel...")
+                StorageState.NotCreated -> {
+                    Text("Your private storage channel does not exist yet. It will be a Telegram channel with no public link, created in your account.")
+                    Button(onClick = onCreateStorage) { Text("Create storage channel") }
+                }
+                StorageState.Creating -> {
+                    Text("Creating the channel...")
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                is StorageState.Ready -> Text("Storage channel ready: ${storage.title}")
+            }
+            if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
             OutlinedButton(onClick = onLogout) { Text("Log out") }
         }
     }

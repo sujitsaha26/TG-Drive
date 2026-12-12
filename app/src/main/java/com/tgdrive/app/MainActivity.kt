@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
                     val auth by telegram.auth.collectAsState()
                     val error by telegram.error.collectAsState()
                     val userName by telegram.userName.collectAsState()
+                    val storage by telegram.storage.collectAsState()
                     // Look for a new version each time the app is opened.
                     LaunchedEffect(Unit) { updates.check() }
 
@@ -60,7 +61,13 @@ class MainActivity : ComponentActivity() {
                         Text("Version $versionName", style = MaterialTheme.typography.bodyMedium)
 
                         if (auth is AuthState.Ready) {
-                            ConnectedCard(userName = userName, onLogout = telegram::logOut)
+                            ConnectedCard(
+                                userName = userName,
+                                storage = storage,
+                                error = error,
+                                onCreateStorage = telegram::createStorageChannel,
+                                onLogout = telegram::logOut,
+                            )
                         } else {
                             LoginCard(
                                 auth = auth,
