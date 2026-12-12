@@ -1,0 +1,239 @@
+package com.tgdrive.app.telegram
+
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import com.tgdrive.app.security.SecureStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import java.io.File
+import java.security.SecureRandom
+
+sealed interface AuthState {
+    data object Starting : AuthState
+    data object NeedCredentials : AuthState
+    data object WaitPhone : AuthState
+    data object WaitCode : AuthState
+    data class WaitPassword(val hint: String) : AuthState
+    data object Ready : AuthState
+    data object LoggingOut : AuthState
+    data class Unsupported(val what: String) : AuthState
+}
+
+/**
+ * Owns the one TDLib client and turns TDLib's login steps into a simple [AuthState].
+ * The phone number, code and password are only ever typed into the app and passed straight to TDLib;
+ * none of them is stored by this class.
+ */
+class TelegramManager(private val context: Context) {
+    private val store = SecureStore(context)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val _auth = MutableStateFlow<AuthState>(AuthState.Starting)
+    val auth: StateFlow<AuthState> = _auth.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val _userName = MutableStateFlow<String?>(null)
+    val userName: StateFlow<String?> = _userName.asStateFlow()
+
+    @Volatile private var client: Client? = null
+    @Volatile private var restartAfterClose = false
+    @Volatile private var forgetCredentialsAfterClose = false
+
+    fun start() {
+        if (client != null) return
+        if (loadCredentials() == null) {
+            _auth.value = AuthState.NeedCredentials
+        } else {
+            startClient()
+        }
+    }
+
+    fun saveCredentials(credentials: ApiCredentials) {
+        store.putString(KEY_API_ID, credentials.apiId.toString())
+        store.putString(KEY_API_HASH, credentials.apiHash)
+        _error.value = null
+        _auth.value = AuthState.Starting
+        startClient()
+    }
+
+    fun submitPhone(raw: String) {
+        val phone = PhoneNumbers.normalize(raw)
+        if (phone == null) {
+            _error.value = "Write the number in international format, starting with + and the country code (for example +8801XXXXXXXXX)."
+            return
+        }
+        _error.value = null
+        send(TdApi.SetAuthenticationPhoneNumber(phone, null))
+    }
+
+    fun submitCode(code: String) {
+        _error.value = null
+        send(TdApi.CheckAuthenticationCode(code.trim()))
+    }
+
+    fun submitPassword(password: String) {
+        _error.value = null
+        send(TdApi.CheckAuthenticationPassword(password))
+    }
+
+    fun logOut() {
+        _error.value = null
+        restartAfterClose = true
+        _auth.value = AuthState.LoggingOut
+        send(TdApi.LogOut())
+    }
+
+    /** Lets the user type a different api_id / api_hash (for example after a typo). */
+    fun changeCredentials() {
+        _error.value = null
+        val current = client
+        if (current == null) {
+            forgetCredentials()
+        } else {
+            forgetCredentialsAfterClose = true
+            _auth.value = AuthState.Starting
+            send(TdApi.Close())
+        }
+    }
+
+    private fun startClient() {
+        try {
+            Client.execute(TdApi.SetLogVerbosityLevel(1))
+            client = Client.create({ obj -> onUpdate(obj) }, null, null)
+        } catch (t: Throwable) {
+            _error.value = "Telegram library could not start: ${t.message}"
+            _auth.value = AuthState.Unsupported("library")
+        }
+    }
+
+    private fun onUpdate(obj: TdApi.Object) {
+        if (obj is TdApi.UpdateAuthorizationState) handleAuth(obj.authorizationState)
+    }
+
+    private fun handleAuth(state: TdApi.AuthorizationState) {
+        when (state) {
+            is TdApi.AuthorizationStateWaitTdlibParameters -> sendParameters()
+            is TdApi.AuthorizationStateWaitPhoneNumber -> _auth.value = AuthState.WaitPhone
+            is TdApi.AuthorizationStateWaitCode -> _auth.value = AuthState.WaitCode
+            is TdApi.AuthorizationStateWaitPassword ->
+                _auth.value = AuthState.WaitPassword(state.passwordHint ?: "")
+            is TdApi.AuthorizationStateReady -> {
+                _error.value = null
+                _auth.value = AuthState.Ready
+                loadMe()
+            }
+            is TdApi.AuthorizationStateLoggingOut -> _auth.value = AuthState.LoggingOut
+            is TdApi.AuthorizationStateClosing -> Unit
+            is TdApi.AuthorizationStateClosed -> onClosed()
+            else -> _auth.value = AuthState.Unsupported(state.javaClass.simpleName)
+        }
+    }
+
+    private fun sendParameters() {
+        val credentials = loadCredentials()
+        if (credentials == null) {
+            _auth.value = AuthState.NeedCredentials
+            return
+        }
+        val params = TdApi.SetTdlibParameters()
+        params.databaseDirectory = File(context.filesDir, "tdlib/db").absolutePath
+        params.filesDirectory = File(context.filesDir, "tdlib/files").absolutePath
+        params.databaseEncryptionKey = databaseKey()
+        params.useFileDatabase = true
+        params.useChatInfoDatabase = true
+        params.useMessageDatabase = true
+        params.useSecretChats = false
+        params.apiId = credentials.apiId
+        params.apiHash = credentials.apiHash
+        params.systemLanguageCode = "en"
+        params.deviceModel = Build.MODEL ?: "Android"
+        params.systemVersion = Build.VERSION.RELEASE ?: "?"
+        params.applicationVersion = "TG Drive"
+        send(params)
+    }
+
+    private fun onClosed() {
+        client = null
+        _userName.value = null
+        when {
+            forgetCredentialsAfterClose -> {
+                forgetCredentialsAfterClose = false
+                forgetCredentials()
+            }
+            restartAfterClose -> {
+                restartAfterClose = false
+                _auth.value = AuthState.Starting
+                // Start the new client outside TDLib's own callback thread.
+                mainHandler.post { startClient() }
+            }
+        }
+    }
+
+    private fun forgetCredentials() {
+        store.remove(KEY_API_ID)
+        store.remove(KEY_API_HASH)
+        _auth.value = AuthState.NeedCredentials
+    }
+
+    private fun loadMe() {
+        send(TdApi.GetMe()) { result ->
+            if (result is TdApi.User) {
+                val name = listOf(result.firstName, result.lastName)
+                    .filter { !it.isNullOrBlank() }
+                    .joinToString(" ")
+                _userName.value = name.ifBlank { "your Telegram account" }
+            }
+        }
+    }
+
+    private fun send(query: TdApi.Function<*>, onOk: (TdApi.Object) -> Unit = {}) {
+        client?.send(query, Client.ResultHandler { result ->
+            if (result is TdApi.Error) {
+                _error.value = friendlyError(result)
+            } else {
+                onOk(result)
+            }
+        })
+    }
+
+    private fun friendlyError(e: TdApi.Error): String {
+        val m = e.message ?: ""
+        return when {
+            "PHONE_NUMBER_INVALID" in m -> "Telegram does not accept that phone number. Check the country code."
+            "PHONE_CODE_INVALID" in m || "PHONE_CODE_EMPTY" in m -> "That code is wrong. Check it and try again."
+            "PHONE_CODE_EXPIRED" in m -> "The code expired. Use \"Change API credentials\" or restart the app to ask for a new one."
+            "PASSWORD_HASH_INVALID" in m -> "Wrong 2-step password."
+            "API_ID_INVALID" in m -> "Telegram does not accept this api_id / api_hash pair. Re-enter them."
+            "FLOOD" in m -> "Too many attempts. Wait a while and try again."
+            else -> "Telegram says: $m"
+        }
+    }
+
+    private fun loadCredentials(): ApiCredentials? {
+        val id = store.getString(KEY_API_ID)?.toIntOrNull() ?: return null
+        val hash = store.getString(KEY_API_HASH) ?: return null
+        return ApiCredentials(id, hash)
+    }
+
+    /** A random key, created once, that TDLib uses to encrypt its local database. */
+    private fun databaseKey(): ByteArray {
+        store.getString(KEY_DB)?.let { return Base64.decode(it, Base64.NO_WRAP) }
+        val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        store.putString(KEY_DB, Base64.encodeToString(key, Base64.NO_WRAP))
+        return key
+    }
+
+    private companion object {
+        const val KEY_API_ID = "api_id"
+        const val KEY_API_HASH = "api_hash"
+        const val KEY_DB = "db_key"
+    }
+}

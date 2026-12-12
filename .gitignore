@@ -17,3 +17,9 @@ keystore.properties
 google-services.json
 *.session
 td.binlog
+
+# TDLib files are downloaded by CI (see config/tdlib.sha256), never committed
+app/src/main/jniLibs/
+app/src/main/java/org/drinkless/
+tdlib.zip
+tdlib/

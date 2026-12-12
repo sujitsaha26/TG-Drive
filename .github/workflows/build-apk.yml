@@ -58,6 +58,16 @@ jobs:
           echo "key password length=${#KP} (expected 32)"
           [ "$SP" = "$KP" ] && echo "the two passwords match" || echo "the two passwords DIFFER"
 
+      - name: Fetch official TDLib build (checksum pinned in config/tdlib.sha256)
+        run: |
+          curl -fsSL -o tdlib.zip "https://github.com/${{ github.repository_owner }}/TG-Drive-Releases/releases/download/tdlib-fb93d5345229/tdlib.zip"
+          sha256sum -c config/tdlib.sha256
+          unzip -q tdlib.zip -x 'tdlib/javadoc/*'
+          mkdir -p app/src/main/java/org/drinkless app/src/main/jniLibs
+          cp -r tdlib/java/org/drinkless/tdlib app/src/main/java/org/drinkless/
+          cp -r tdlib/libs/* app/src/main/jniLibs/
+          ls -la app/src/main/jniLibs/*
+
       - name: Unit tests
         run: gradle testDebugUnitTest --no-daemon
 
@@ -94,6 +104,6 @@ jobs:
             --latest
           # Keep only the 3 newest releases so storage never fills up.
           gh release list --repo "$REPO" --limit 100 --json tagName,isDraft \
-            --jq '[.[] | select(.isDraft | not)] | .[3:][].tagName' | while read -r old; do
+            --jq '[.[] | select((.isDraft | not) and (.tagName | startswith("v")))] | .[3:][].tagName' | while read -r old; do
             [ -n "$old" ] && gh release delete "$old" --repo "$REPO" --cleanup-tag --yes
           done

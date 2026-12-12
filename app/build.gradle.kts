@@ -18,6 +18,8 @@ android {
         targetSdk = 35
         versionCode = ciVersionCode
         versionName = "0.1.$ciVersionCode"
+        // TDLib is built for phones only (no x86 emulators).
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // One permanent signing key. Android only installs an update over an existing
