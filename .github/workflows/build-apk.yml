@@ -38,7 +38,7 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             # Tolerate stray spaces, line breaks or quotes picked up while copy-pasting.
             printf %s "$KEYSTORE_BASE64" | tr -d '[:space:]"' | base64 -d > "$RUNNER_TEMP/tgdrive.jks" \
-              || { echo "::error::TGDRIVE_KEYSTORE_BASE64 is not valid base64. Re-copy the long line from tgdrive-secrets.txt (the whole line, nothing else)."; exit 1; }
+              || { CLEAN="$(printf %s "$KEYSTORE_BASE64" | tr -d '[:space:]"')"; echo "Diagnostic: cleaned length=${#CLEAN}, starts with '${CLEAN:0:3}' (a correct value is about 2700-3500 characters and starts with MII)"; echo "::error::TGDRIVE_KEYSTORE_BASE64 is not valid base64. Re-copy the long line from tgdrive-secrets.txt (the whole line, nothing else)."; exit 1; }
             echo "path=$RUNNER_TEMP/tgdrive.jks" >> "$GITHUB_OUTPUT"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
