@@ -22,7 +22,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      # The ubuntu-latest runner already ships the Android SDK (ANDROID_HOME), so no setup step is needed.
 
       # Cache is switched off on purpose: the account has no free Actions storage left.
       - uses: gradle/actions/setup-gradle@v4
