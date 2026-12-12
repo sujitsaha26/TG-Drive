@@ -2,13 +2,14 @@ name: Create signing key (run once)
 
 # One-time helper so you do not need Java or any commands on your own device.
 # It makes the permanent signing key and a small text file with the four values
-# to paste into GitHub Secrets. The file is deleted from GitHub after 1 day.
+# to paste into GitHub Secrets. The file is attached to a draft release that you
+# must delete after copying the values.
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   make-key:
@@ -39,8 +40,14 @@ jobs:
             echo "   Value: $PASS"
           } > tgdrive-secrets.txt
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tgdrive-signing-secrets
-          path: tgdrive-secrets.txt
-          retention-days: 1
+      # Artifacts are not used (the account has no Actions storage left).
+      # The file goes to a DRAFT release instead, which only you can see.
+      - name: Save secrets file to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete signing-key-temp --cleanup-tag --yes 2>/dev/null || true
+          gh release create signing-key-temp tgdrive-secrets.txt \
+            --draft \
+            --title "TEMP signing secrets - DELETE AFTER USE" \
+            --notes "Copy the 4 secrets from tgdrive-secrets.txt, then DELETE this draft release."

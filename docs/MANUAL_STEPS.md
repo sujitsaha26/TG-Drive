@@ -8,9 +8,9 @@ This key lets every future version install *over* the old one, which is what mak
 **If you lose it, in-app updates stop working** (you would have to uninstall and reinstall).
 
 1. GitHub repo → **Actions** tab → **Create signing key (run once)** → **Run workflow**.
-2. When it finishes, open the run and download the `tgdrive-signing-secrets` artifact (a small zip with one text file).
-   It is deleted after 1 day, so do step 3 straight away.
-3. Open the text file. It lists four secrets (name + value).
+2. When it finishes, go to the repo's **Releases** page. There is a draft release named
+   "TEMP signing secrets - DELETE AFTER USE" with a file `tgdrive-secrets.txt`. Download it.
+3. Open the text file. It lists four secrets (name + value). After copying them, **delete that draft release**.
 4. Repo → **Settings → Secrets and variables → Actions → New repository secret**, and add all four exactly as listed.
 5. **Keep a private backup** of the text file (for example in your password manager), then never share it.
 
