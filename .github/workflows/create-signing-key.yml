@@ -1,0 +1,46 @@
+name: Create signing key (run once)
+
+# One-time helper so you do not need Java or any commands on your own device.
+# It makes the permanent signing key and a small text file with the four values
+# to paste into GitHub Secrets. The file is deleted from GitHub after 1 day.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  make-key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Generate keystore
+        run: |
+          PASS="$(openssl rand -hex 16)"
+          echo "::add-mask::$PASS"
+          keytool -genkeypair -keystore tgdrive.jks -alias tgdrive \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PASS" -keypass "$PASS" \
+            -dname "CN=TG Drive, O=Personal, C=BD"
+          {
+            echo "1) Secret name: TGDRIVE_KEYSTORE_BASE64"
+            echo "   Value:"
+            base64 -w0 tgdrive.jks
+            echo
+            echo
+            echo "2) Secret name: TGDRIVE_KEYSTORE_PASSWORD"
+            echo "   Value: $PASS"
+            echo
+            echo "3) Secret name: TGDRIVE_KEY_ALIAS"
+            echo "   Value: tgdrive"
+            echo
+            echo "4) Secret name: TGDRIVE_KEY_PASSWORD"
+            echo "   Value: $PASS"
+          } > tgdrive-secrets.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tgdrive-signing-secrets
+          path: tgdrive-secrets.txt
+          retention-days: 1
