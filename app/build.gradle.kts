@@ -23,7 +23,8 @@ android {
     // One permanent signing key. Android only installs an update over an existing
     // app if both APKs are signed with the SAME key, so this must never change.
     // The key comes from GitHub Secrets (see docs/MANUAL_STEPS.md), never from the repo.
-    val keystorePath = System.getenv("TGDRIVE_KEYSTORE_PATH")
+    // CI passes an empty string when the secret is missing, so treat blank as "no key".
+    val keystorePath = System.getenv("TGDRIVE_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
     signingConfigs {
         if (keystorePath != null) {
             create("release") {
