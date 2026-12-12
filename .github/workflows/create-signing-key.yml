@@ -46,8 +46,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete signing-key-temp --cleanup-tag --yes 2>/dev/null || true
+          gh release delete signing-key-temp --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
           gh release create signing-key-temp tgdrive-secrets.txt \
+            --repo "$GITHUB_REPOSITORY" --target main \
             --draft \
             --title "TEMP signing secrets - DELETE AFTER USE" \
             --notes "Copy the 4 secrets from tgdrive-secrets.txt, then DELETE this draft release."
