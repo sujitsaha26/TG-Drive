@@ -46,6 +46,18 @@ jobs:
             echo "::warning::No signing key secrets yet. The code is only compile-checked; no release will be published."
           fi
 
+      - name: Check signing secrets (lengths only, nothing secret is printed)
+        if: steps.key.outputs.signed == 'true'
+        env:
+          A: ${{ secrets.TGDRIVE_KEY_ALIAS }}
+          SP: ${{ secrets.TGDRIVE_KEYSTORE_PASSWORD }}
+          KP: ${{ secrets.TGDRIVE_KEY_PASSWORD }}
+        run: |
+          echo "alias length=${#A} (expected 7)"
+          echo "keystore password length=${#SP} (expected 32)"
+          echo "key password length=${#KP} (expected 32)"
+          [ "$SP" = "$KP" ] && echo "the two passwords match" || echo "the two passwords DIFFER"
+
       - name: Unit tests
         run: gradle testDebugUnitTest --no-daemon
 
