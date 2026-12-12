@@ -13,6 +13,7 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.security.SecureRandom
+import java.util.concurrent.CopyOnWriteArrayList
 
 sealed interface AuthState {
     data object Starting : AuthState
@@ -53,6 +54,8 @@ class TelegramManager(private val context: Context) {
 
     private val _storage = MutableStateFlow<StorageState>(StorageState.Unknown)
     val storage: StateFlow<StorageState> = _storage.asStateFlow()
+
+    private val updateListeners = CopyOnWriteArrayList<(TdApi.Object) -> Unit>()
 
     @Volatile private var client: Client? = null
     @Volatile private var restartAfterClose = false
@@ -163,8 +166,38 @@ class TelegramManager(private val context: Context) {
         }
     }
 
+    /** Lets other parts of the app (like uploads) see every TDLib update. */
+    fun addUpdateListener(listener: (TdApi.Object) -> Unit) {
+        updateListeners.add(listener)
+    }
+
+    /** The id of the private storage channel, or null if it is not set up. */
+    fun storageChatId(): Long? =
+        (_storage.value as? StorageState.Ready)?.let { store.getString(KEY_STORAGE)?.toLongOrNull() }
+
+    /** Sends a local file to a chat as an unchanged document. [onResult] gets the Message or an Error. */
+    fun sendDocument(chatId: Long, path: String, onResult: (TdApi.Object) -> Unit) {
+        val document = TdApi.InputDocument(TdApi.InputFileLocal(path), null, true)
+        val query = TdApi.SendMessage()
+        query.chatId = chatId
+        query.inputMessageContent = TdApi.InputMessageDocument(document, null)
+        val current = client
+        if (current == null) {
+            onResult(TdApi.Error(500, "Not connected to Telegram"))
+            return
+        }
+        current.send(query, Client.ResultHandler { result -> onResult(result) })
+    }
+
     private fun onUpdate(obj: TdApi.Object) {
         if (obj is TdApi.UpdateAuthorizationState) handleAuth(obj.authorizationState)
+        for (listener in updateListeners) {
+            try {
+                listener(obj)
+            } catch (e: Exception) {
+                // a faulty listener must not break TDLib's update thread
+            }
+        }
     }
 
     private fun handleAuth(state: TdApi.AuthorizationState) {

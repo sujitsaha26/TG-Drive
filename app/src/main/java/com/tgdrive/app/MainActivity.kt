@@ -23,8 +23,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tgdrive.app.telegram.AuthState
+import com.tgdrive.app.telegram.StorageState
 import com.tgdrive.app.ui.ConnectedCard
 import com.tgdrive.app.ui.LoginCard
+import com.tgdrive.app.ui.UploadsCard
 import com.tgdrive.app.ui.theme.TGDriveTheme
 import com.tgdrive.app.update.UpdateCard
 import com.tgdrive.app.update.UpdateViewModel
@@ -34,6 +36,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val versionName = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
         val telegram = (application as TgDriveApp).telegram
+        val uploads = (application as TgDriveApp).uploads
         setContent {
             TGDriveTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -43,6 +46,7 @@ class MainActivity : ComponentActivity() {
                     val error by telegram.error.collectAsState()
                     val userName by telegram.userName.collectAsState()
                     val storage by telegram.storage.collectAsState()
+                    val uploadItems by uploads.items.collectAsState()
                     // Look for a new version each time the app is opened.
                     LaunchedEffect(Unit) { updates.check() }
 
@@ -68,6 +72,13 @@ class MainActivity : ComponentActivity() {
                                 onCreateStorage = telegram::createStorageChannel,
                                 onLogout = telegram::logOut,
                             )
+                            if (storage is StorageState.Ready) {
+                                UploadsCard(
+                                    items = uploadItems,
+                                    onPicked = uploads::enqueue,
+                                    onClearFinished = uploads::clearFinished,
+                                )
+                            }
                         } else {
                             LoginCard(
                                 auth = auth,
