@@ -86,11 +86,14 @@ fun TransfersScreen(
             TransferCard(
                 icon = { Icon(Icons.Filled.CloudDownload, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                 name = file.name,
-                line = "Downloading ${((file.progress ?: 0f) * 100).toInt()}%",
-                progress = file.progress,
-                trailing = {
-                    IconButton(onClick = { onCancelDownload(file) }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Cancel download")
+                line = file.busy ?: "Downloading ${((file.progress ?: 0f) * 100).toInt()}%",
+                progress = if (file.busy != null) null else file.progress,
+                indeterminate = file.busy != null,
+                trailing = if (file.busy != null) null else {
+                    {
+                        IconButton(onClick = { onCancelDownload(file) }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Cancel download")
+                        }
                     }
                 },
             )

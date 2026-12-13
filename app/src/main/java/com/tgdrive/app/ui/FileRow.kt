@@ -81,6 +81,7 @@ fun FileRow(
                 Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val size = if (item.sizeBytes > 0) formatBytes(item.sizeBytes) + ", " else ""
                 val where = when {
+                    item.busy != null -> item.busy
                     progress != null -> "Downloading ${(progress * 100).toInt()}%"
                     onPhone -> "On this phone"
                     else -> "Cloud only"
@@ -94,8 +95,10 @@ fun FileRow(
                 )
             }
             if (progress != null) {
-                IconButton(onClick = { actions.onCancel(item) }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Cancel download")
+                if (item.busy == null) {
+                    IconButton(onClick = { actions.onCancel(item) }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Cancel download")
+                    }
                 }
             } else {
                 val (icon, label) = primaryAction(kind, canOpenNow)
@@ -106,10 +109,14 @@ fun FileRow(
             }
         }
         if (progress != null) {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            )
+            if (item.busy != null) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+            } else {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                )
+            }
         }
         if (item.error != null) {
             Text(

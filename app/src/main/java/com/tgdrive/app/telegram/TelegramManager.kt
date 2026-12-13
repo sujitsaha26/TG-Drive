@@ -186,11 +186,12 @@ class TelegramManager(private val context: Context) {
     }
 
     /** Sends a local file to a chat as an unchanged document. [onResult] gets the Message or an Error. */
-    fun sendDocument(chatId: Long, path: String, onResult: (TdApi.Object) -> Unit) {
+    fun sendDocument(chatId: Long, path: String, caption: String? = null, onResult: (TdApi.Object) -> Unit) {
         val document = TdApi.InputDocument(TdApi.InputFileLocal(path), null, true)
         val query = TdApi.SendMessage()
         query.chatId = chatId
-        query.inputMessageContent = TdApi.InputMessageDocument(document, null)
+        val formatted = caption?.let { TdApi.FormattedText(it, emptyArray<TdApi.TextEntity>()) }
+        query.inputMessageContent = TdApi.InputMessageDocument(document, formatted)
         val current = client
         if (current == null) {
             onResult(TdApi.Error(500, "Not connected to Telegram"))

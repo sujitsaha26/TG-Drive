@@ -2,4 +2,6 @@
 <paths>
     <!-- Files TDLib downloaded: <app files>/tdlib/files/... -->
     <files-path name="tdlib" path="tdlib/" />
+    <!-- Big files the app joined from several parts -->
+    <files-path name="joined" path="joined/" />
 </paths>
