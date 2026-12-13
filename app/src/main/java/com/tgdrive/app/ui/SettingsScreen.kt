@@ -1,25 +1,21 @@
 package com.tgdrive.app.ui
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,8 +23,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tgdrive.app.security.AppLock
 import com.tgdrive.app.security.PinResult
 import com.tgdrive.app.security.RelockDelay
@@ -57,64 +56,81 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 12.dp,
+            top = contentPadding.calculateTopPadding() + 16.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
             start = 20.dp,
             end = 20.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item { Text("Settings", style = MaterialTheme.typography.headlineMedium) }
-
         item {
-            Section("Account") {
-                Text(userName ?: "Signed in", style = MaterialTheme.typography.titleMedium)
+            Column {
+                Text("Settings", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    "Storage channel: $channelTitle",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "Protect your personal cloud storage.",
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(onClick = { confirmLogout = true }) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Log out", modifier = Modifier.padding(start = 8.dp))
-                }
             }
         }
 
         item {
-            SecuritySection(appLock, biometricAvailable, onBlockScreenshots)
-        }
-
-        item {
-            Section("Appearance") {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemeMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = mode == themeMode,
-                            onClick = { onThemeMode(mode) },
-                            label = { Text(mode.label) },
-                        )
+            Section("APPEARANCE") {
+                Text("Choose how TG Drive looks.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ThemeMode.entries.forEach { mode ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { onThemeMode(mode) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RadioButton(selected = mode == themeMode, onClick = { onThemeMode(mode) })
+                        Column {
+                            Text(
+                                when (mode) {
+                                    ThemeMode.LIGHT -> "Light mode"
+                                    ThemeMode.DARK -> "Dark mode"
+                                    ThemeMode.SYSTEM -> "System default"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (mode == ThemeMode.SYSTEM) {
+                                Text(
+                                    "Follows your phone's current theme.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
         item {
-            UpdateCard(state = updateState, onCheck = onCheckUpdate, onInstall = onInstallUpdate)
+            UpdateCard(state = updateState, onCheck = onCheckUpdate, onInstall = onInstallUpdate, versionName = versionName)
         }
 
         item {
-            Section("About") {
-                Text("TG Drive, version $versionName", style = MaterialTheme.typography.bodyMedium)
+            Section("TELEGRAM ACCOUNT") {
+                Text(userName ?: "Signed in", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "Files stay in your own Telegram account. Nothing is sent to any other server.",
-                    style = MaterialTheme.typography.bodySmall,
+                    "Storage channel: $channelTitle",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    "Sign out from this Telegram account and connect another one. Your files stay in the channel.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = { confirmLogout = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Switch Telegram account")
+                }
             }
+        }
+
+        item {
+            SecuritySection(appLock, biometricAvailable, onBlockScreenshots)
         }
     }
 
@@ -137,11 +153,17 @@ fun SettingsScreen(
 private fun Section(title: String, content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
             content()
         }
     }
@@ -159,9 +181,9 @@ private sealed interface PinFlow {
 private fun SwitchRow(title: String, text: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (text != null) {
-                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Switch(checked = checked, onCheckedChange = onChange)
@@ -179,39 +201,61 @@ private fun SecuritySection(appLock: AppLock, biometricAvailable: Boolean, onBlo
         error = null
     }
 
-    Section("Security") {
-        SwitchRow(
-            title = "App lock",
-            text = "Ask for a 4-digit PIN when the app is opened.",
-            checked = settings.pinSet,
-            onChange = { on ->
-                error = null
-                flow = if (on) PinFlow.SetFirst else PinFlow.VerifyForDisable
-            },
-        )
-        if (settings.pinSet) {
-            if (biometricAvailable) {
-                SwitchRow(
-                    title = "Unlock with fingerprint or face",
-                    text = null,
-                    checked = settings.useBiometric,
-                    onChange = appLock::setBiometric,
-                )
+    Section("SECURITY") {
+        if (!settings.pinSet) {
+            Text("PIN lock is off", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Ask for a 4-digit PIN every time the app is opened.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { error = null; flow = PinFlow.SetFirst }, modifier = Modifier.fillMaxWidth()) {
+                Text("Turn on PIN lock")
             }
-            Text("Lock again", style = MaterialTheme.typography.bodyMedium)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                RelockDelay.entries.forEach { d ->
-                    FilterChip(
-                        selected = d == settings.delay,
-                        onClick = { appLock.setDelay(d) },
-                        label = { Text(d.label) },
-                    )
+        } else {
+            Text("PIN lock is on", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "A 4-digit PIN is needed to open the app. It is stored only as a salted hash.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(onClick = { error = null; flow = PinFlow.VerifyForChange }, modifier = Modifier.fillMaxWidth()) {
+                Text("Change PIN")
+            }
+            OutlinedButton(onClick = { error = null; flow = PinFlow.VerifyForDisable }, modifier = Modifier.fillMaxWidth()) {
+                Text("Turn off PIN lock")
+            }
+
+            if (biometricAvailable) {
+                Text(
+                    if (settings.useBiometric) "Biometric unlock is on" else "Biometric unlock is off",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Use your fingerprint or face. The PIN always works as a fallback.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = { appLock.setBiometric(!settings.useBiometric) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (settings.useBiometric) "Turn off biometric unlock" else "Turn on biometric unlock")
                 }
             }
-            OutlinedButton(onClick = { error = null; flow = PinFlow.VerifyForChange }) { Text("Change PIN") }
+
+            Text(
+                "AUTO LOCK",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Text("Lock the app after it stays in the background for:", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            RelockDelay.entries.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { d ->
+                        FilterChip(
+                            selected = d == settings.delay,
+                            onClick = { appLock.setDelay(d) },
+                            label = { Text(d.label) },
+                        )
+                    }
+                }
+            }
         }
         SwitchRow(
             title = "Hide app in screenshots",

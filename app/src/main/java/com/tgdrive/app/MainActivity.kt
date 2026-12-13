@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Badge
@@ -31,6 +32,8 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import com.tgdrive.app.ui.OverviewScreen
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
@@ -204,7 +207,8 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                     val stats = remember(libraryItems) { LibraryStats.compute(libraryItems) }
-                    val recent = remember(libraryItems) { libraryItems.sortedByDescending { it.dateSeconds }.take(5) }
+                    val recent = remember(libraryItems) { libraryItems.sortedByDescending { it.dateSeconds }.take(10) }
+                    var gridView by rememberSaveable { mutableStateOf(true) }
                     val transfers = remember(uploadItems, libraryItems) { TransferSummary.of(uploadItems, libraryItems) }
                     val dateFormat = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
                     val itemsById = remember(libraryItems) { libraryItems.associateBy { it.messageId } }
@@ -280,12 +284,17 @@ class MainActivity : FragmentActivity() {
                                 containerColor = MaterialTheme.colorScheme.background,
                                 bottomBar = {
                                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                                        val itemColors = NavigationBarItemDefaults.colors(
+                                            selectedTextColor = MaterialTheme.colorScheme.tertiary,
+                                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        )
                                         Tabs.forEachIndexed { index, t ->
                                             NavigationBarItem(
                                                 selected = tab == index,
                                                 onClick = { tab = index },
+                                                colors = itemColors,
                                                 icon = {
-                                                    if (index == 2 && transfers.active > 0) {
+                                                    if (index == 3 && transfers.active > 0) {
                                                         BadgedBox(badge = { Badge { Text("${transfers.active}") } }) {
                                                             Icon(t.icon, contentDescription = null)
                                                         }
@@ -306,31 +315,55 @@ class MainActivity : FragmentActivity() {
                                         stats = stats,
                                         loading = libraryLoading,
                                         notice = libraryNotice,
-                                        recent = recent,
                                         transfers = transfers,
                                         updateState = updateState,
                                         onCheckUpdate = updates::check,
                                         onInstallUpdate = updates::install,
-                                        dateFormat = dateFormat,
-                                        actions = actions,
                                         onUpload = chooseFiles,
                                         onRefresh = library::refresh,
                                         onOpenCategory = { c ->
                                             categoryIndex = c.ordinal
                                             query = ""
-                                            tab = 1
+                                            tab = 2
                                         },
-                                        onOpenTransfers = { tab = 2 },
+                                        onOpenTransfers = { tab = 3 },
                                         onOpenFiles = {
                                             categoryIndex = 0
                                             query = ""
-                                            tab = 1
+                                            tab = 2
                                         },
                                         contentPadding = padding,
                                     )
-                                    1 -> FilesScreen(
+                                    1 -> OverviewScreen(
+                                        stats = stats,
+                                        recent = recent,
+                                        dateFormat = dateFormat,
+                                        onItem = { f ->
+                                            if (f.localPath != null || Categories.of(f.name, f.mimeType) == FileCategory.PHOTOS) {
+                                                openFile(f)
+                                            } else {
+                                                library.download(f)
+                                                tab = 3
+                                            }
+                                        },
+                                        onOpenCategory = { c ->
+                                            categoryIndex = c.ordinal
+                                            query = ""
+                                            tab = 2
+                                        },
+                                        onOpenFiles = {
+                                            categoryIndex = 0
+                                            query = ""
+                                            tab = 2
+                                        },
+                                        contentPadding = padding,
+                                    )
+                                    2 -> FilesScreen(
                                         visible = visible,
                                         total = libraryItems.size,
+                                        channelTitle = channelTitle,
+                                        gridView = gridView,
+                                        onToggleView = { gridView = !gridView },
                                         loading = libraryLoading,
                                         notice = libraryNotice,
                                         category = category,
@@ -339,7 +372,6 @@ class MainActivity : FragmentActivity() {
                                         onQuery = { query = it },
                                         sort = sort,
                                         onNextSort = { sortIndex = (sortIndex + 1) % SortBy.entries.size },
-                                        onRefresh = library::refresh,
                                         favoritesOnly = favoritesOnly,
                                         onFavoritesOnly = { favoritesOnly = it },
                                         recentOnly = recentOnly,
@@ -348,7 +380,7 @@ class MainActivity : FragmentActivity() {
                                         actions = actions,
                                         contentPadding = padding,
                                     )
-                                    2 -> TransfersScreen(
+                                    3 -> TransfersScreen(
                                         uploads = uploadItems,
                                         downloads = libraryItems.filter { it.progress != null },
                                         onChooseFiles = chooseFiles,
@@ -434,6 +466,7 @@ private class Tab(val label: String, val icon: ImageVector)
 
 private val Tabs = listOf(
     Tab("Home", Icons.Filled.Home),
+    Tab("Overview", Icons.Filled.PieChart),
     Tab("Files", Icons.Filled.Folder),
     Tab("Transfers", Icons.Filled.SwapVert),
     Tab("Settings", Icons.Filled.Settings),

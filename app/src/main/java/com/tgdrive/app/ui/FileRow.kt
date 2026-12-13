@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.DropdownMenu
@@ -128,7 +129,7 @@ fun FileRow(
                 IconButton(onClick = { if (canOpenNow) actions.onOpen(item) else actions.onDownload(item) }) {
                     Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary)
                 }
-                RowMenu(item, kind, actions)
+                RowMenu(item, actions)
             }
         }
         if (progress != null) {
@@ -152,7 +153,7 @@ fun FileRow(
     }
 }
 
-private fun primaryAction(kind: FileCategory, canOpenNow: Boolean): Pair<ImageVector, String> = when {
+internal fun primaryAction(kind: FileCategory, canOpenNow: Boolean): Pair<ImageVector, String> = when {
     !canOpenNow -> Icons.Filled.Download to "Download"
     kind == FileCategory.PHOTOS -> Icons.Filled.Visibility to "View"
     kind == FileCategory.VIDEOS || kind == FileCategory.AUDIO -> Icons.Filled.PlayArrow to "Play"
@@ -160,7 +161,7 @@ private fun primaryAction(kind: FileCategory, canOpenNow: Boolean): Pair<ImageVe
 }
 
 @Composable
-private fun RowMenu(item: LibraryItem, kind: FileCategory, actions: FileActions) {
+internal fun RowMenu(item: LibraryItem, actions: FileActions) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -190,6 +191,90 @@ private fun RowMenu(item: LibraryItem, kind: FileCategory, actions: FileActions)
                 text = { Text("Delete from cloud", color = MaterialTheme.colorScheme.error) },
                 onClick = { open = false; actions.onDelete(item) },
             )
+        }
+    }
+}
+
+
+/** A file as a card with a big icon, for the grid view of the Files tab. */
+@Composable
+fun FileGridCard(
+    item: LibraryItem,
+    dateFormat: DateFormat,
+    actions: FileActions,
+    modifier: Modifier = Modifier,
+) {
+    val kind = Categories.of(item.name, item.mimeType)
+    val progress = item.progress
+    val onPhone = item.localPath != null
+    val canOpenNow = onPhone || kind == FileCategory.PHOTOS
+    androidx.compose.material3.Surface(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.large)
+            .clickable {
+                when {
+                    progress != null -> Unit
+                    canOpenNow -> actions.onOpen(item)
+                    else -> actions.onDownload(item)
+                }
+            },
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (item.messageId in actions.favorites) {
+                    Icon(
+                        Icons.Filled.Star,
+                        contentDescription = "Favorite",
+                        tint = Color(0xFFE8A91C),
+                        modifier = Modifier.align(Alignment.TopStart).padding(top = 12.dp).size(16.dp),
+                    )
+                }
+                CategoryTile(kind, size = 52.dp, modifier = Modifier.align(Alignment.Center).padding(top = 12.dp))
+                Box(modifier = Modifier.align(Alignment.TopEnd)) { RowMenu(item, actions) }
+            }
+            Text(
+                item.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            val size = if (item.sizeBytes > 0) ", " + formatBytes(item.sizeBytes) else ""
+            Text(
+                kind.label + size,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            when {
+                item.busy != null -> {
+                    Text(item.busy, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                progress != null -> {
+                    Text(
+                        "Downloading ${(progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    androidx.compose.material3.TextButton(onClick = { actions.onCancel(item) }) { Text("Cancel") }
+                }
+                else -> {
+                    val (_, label) = primaryAction(kind, canOpenNow)
+                    androidx.compose.material3.TextButton(
+                        onClick = { if (canOpenNow) actions.onOpen(item) else actions.onDownload(item) },
+                    ) { Text(label) }
+                }
+            }
+            if (item.error != null) {
+                Text(item.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
         }
     }
 }

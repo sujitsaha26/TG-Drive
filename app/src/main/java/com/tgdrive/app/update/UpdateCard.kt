@@ -25,6 +25,7 @@ fun UpdateCard(
     onInstall: (UpdateInfo) -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    versionName: String? = null,
 ) {
     if (compact && (state == UpdateState.Idle || state == UpdateState.Checking ||
             state == UpdateState.UpToDate || state == UpdateState.NoRelease)
@@ -32,14 +33,29 @@ fun UpdateCard(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = if (compact) MaterialTheme.shapes.large else MaterialTheme.shapes.extraLarge,
         color = if (compact) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (!compact) Text("App updates", style = MaterialTheme.typography.titleMedium)
+            if (!compact) {
+                Text(
+                    "APP UPDATES",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    letterSpacing = androidx.compose.ui.unit.TextUnit(1f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+                if (versionName != null) {
+                    Text(
+                        "TG Drive $versionName",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    )
+                }
+            }
             when (state) {
                 UpdateState.Idle -> {
                     OutlinedButton(onClick = onCheck) { Text("Check for updates") }

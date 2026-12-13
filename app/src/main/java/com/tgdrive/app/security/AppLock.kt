@@ -6,9 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 enum class RelockDelay(val label: String, val millis: Long) {
-    IMMEDIATELY("Immediately", 0L),
-    ONE_MINUTE("After 1 minute", 60_000L),
-    FIVE_MINUTES("After 5 minutes", 300_000L),
+    IMMEDIATELY("Now", 0L),
+    TEN_SECONDS("10 sec", 10_000L),
+    THIRTY_SECONDS("30 sec", 30_000L),
+    ONE_MINUTE("1 min", 60_000L),
+    FIFTEEN_MINUTES("15 min", 900_000L),
+    THIRTY_MINUTES("30 min", 1_800_000L),
+    ONE_HOUR("1 hour", 3_600_000L),
 }
 
 data class LockSettings(

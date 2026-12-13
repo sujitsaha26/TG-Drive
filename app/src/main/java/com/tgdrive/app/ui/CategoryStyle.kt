@@ -26,13 +26,13 @@ import com.tgdrive.app.transfer.FileCategory
 /** The colour and icon each kind of file wears everywhere in the app. */
 object CategoryStyle {
     fun color(category: FileCategory): Color = when (category) {
-        FileCategory.PHOTOS -> Color(0xFFE8833A)
-        FileCategory.VIDEOS -> Color(0xFF7C5CD6)
-        FileCategory.AUDIO -> Color(0xFFD6457A)
-        FileCategory.DOCUMENTS -> Color(0xFF2F7FD8)
-        FileCategory.ARCHIVES -> Color(0xFFC49A1A)
-        FileCategory.OTHER -> Color(0xFF7A8A82)
-        FileCategory.ALL -> Color(0xFF0F6B45)
+        FileCategory.PHOTOS -> Color(0xFF4A86E0)
+        FileCategory.VIDEOS -> Color(0xFF8F67D6)
+        FileCategory.AUDIO -> Color(0xFF4FBF8A)
+        FileCategory.DOCUMENTS -> Color(0xFFF0A23A)
+        FileCategory.ARCHIVES -> Color(0xFF3CC4C0)
+        FileCategory.OTHER -> Color(0xFF8A97A8)
+        FileCategory.ALL -> Color(0xFF3355CC)
     }
 
     fun icon(category: FileCategory): ImageVector = when (category) {
