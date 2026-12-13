@@ -37,7 +37,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tgdrive.app.telegram.StorageChoice
 import com.tgdrive.app.transfer.CategoryStat
+import androidx.compose.foundation.layout.fillMaxSize
 import com.tgdrive.app.transfer.FileCategory
 import com.tgdrive.app.transfer.LibraryStats
 import com.tgdrive.app.transfer.TransferSummary
@@ -51,7 +53,13 @@ import java.util.Calendar
 @Composable
 fun HomeScreen(
     userName: String?,
+    avatarPath: String?,
     channelTitle: String,
+    selectedChatId: Long,
+    choices: List<StorageChoice>,
+    choicesLoading: Boolean,
+    onLoadChoices: () -> Unit,
+    onSelectStorage: (StorageChoice) -> Unit,
     stats: LibraryStats,
     loading: Boolean,
     notice: String?,
@@ -66,6 +74,7 @@ fun HomeScreen(
     onOpenFiles: () -> Unit,
     contentPadding: PaddingValues,
 ) {
+    var showPicker by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
@@ -74,7 +83,7 @@ fun HomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        item { Header(userName, Modifier.padding(horizontal = 20.dp)) }
+        item { Header(userName, avatarPath, Modifier.padding(horizontal = 20.dp)) }
 
         item {
             Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -110,6 +119,7 @@ fun HomeScreen(
         item {
             SectionTitle("Telegram storage", "Refresh", onRefresh, enabled = !loading)
         }
+        item { Spacer(Modifier.height(0.dp)) }
         item {
             Surface(
                 modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(),
@@ -117,11 +127,17 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Storage: private channel",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Files are kept in:",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { onLoadChoices(); showPicker = true }) {
+                            Text("Change", color = MaterialTheme.colorScheme.tertiary)
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(Icons.Filled.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(32.dp))
                         Text(
@@ -131,6 +147,15 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f),
                         )
                         Text("Selected", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                    if (showPicker) {
+                        StoragePickerDialog(
+                            choices = choices,
+                            loading = choicesLoading,
+                            selectedChatId = selectedChatId,
+                            onSelect = { showPicker = false; onSelectStorage(it) },
+                            onDismiss = { showPicker = false },
+                        )
                     }
                 }
             }
@@ -169,7 +194,7 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
 }
 
 @Composable
-private fun Header(userName: String?, modifier: Modifier = Modifier) {
+private fun Header(userName: String?, avatarPath: String?, modifier: Modifier = Modifier) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(
             modifier = Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primaryContainer),
@@ -202,6 +227,15 @@ private fun Header(userName: String?, modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
+            // Your Telegram profile picture, once it has arrived, covers the letter.
+            if (avatarPath != null) {
+                coil.compose.AsyncImage(
+                    model = java.io.File(avatarPath),
+                    contentDescription = "Your profile picture",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }

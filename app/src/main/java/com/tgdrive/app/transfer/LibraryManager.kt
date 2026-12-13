@@ -61,6 +61,9 @@ class LibraryManager(
     /** Every message of the channel as Telegram has it, before parts of split files are combined. */
     private var raw: List<LibraryItem> = emptyList()
 
+    /** Bumped when the storage place changes, so answers for the old place are ignored. */
+    @Volatile private var generation = 0
+
     /** Download state of each stored piece of a split file, by Telegram file id. */
     private val partState = ConcurrentHashMap<Int, PartDl>()
 
@@ -92,13 +95,23 @@ class LibraryManager(
         if (_loading.value) return
         _loading.value = true
         _notice.value = null
-        loadPage(chatId, 0L, emptyList(), page = 0, emptyRetries = 0)
+        loadPage(chatId, 0L, emptyList(), page = 0, emptyRetries = 0, gen = generation)
+    }
+
+    /** The storage place changed: forget the old list and read the new place. */
+    fun switchChat() {
+        generation++
+        _loading.value = false
+        raw = emptyList()
+        republish()
+        refresh()
     }
 
     // TDLib may return fewer messages than asked for (and the very first call can even be empty
     // while it is still syncing), so only repeated empty answers mean "no more history".
-    private fun loadPage(chatId: Long, fromId: Long, found: List<LibraryItem>, page: Int, emptyRetries: Int) {
-        telegram.request(TdApi.GetChatHistory(chatId, fromId, 0, 100, false)) { result ->
+    private fun loadPage(chatId: Long, fromId: Long, found: List<LibraryItem>, page: Int, emptyRetries: Int, gen: Int) {
+        telegram.request(TdApi.GetChatHistory(chatId, fromId, 0, 100, false)) request@{ result ->
+            if (gen != generation) return@request
             when (result) {
                 is TdApi.Messages -> {
                     val messages = result.messages ?: emptyArray()
@@ -106,7 +119,7 @@ class LibraryManager(
                         if (page == 0 && emptyRetries < 2) {
                             scope.launch {
                                 delay(700)
-                                loadPage(chatId, fromId, found, page, emptyRetries + 1)
+                                loadPage(chatId, fromId, found, page, emptyRetries + 1, gen)
                             }
                         } else {
                             finishLoading(found)
@@ -120,6 +133,7 @@ class LibraryManager(
                             found + messages.mapNotNull(::toItem),
                             page + 1,
                             0,
+                            gen,
                         )
                     }
                 }

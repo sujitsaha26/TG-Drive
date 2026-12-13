@@ -31,7 +31,12 @@ sealed interface StorageState {
     data object Unknown : StorageState
     data object NotCreated : StorageState
     data object Creating : StorageState
-    data class Ready(val title: String) : StorageState
+    data class Ready(val title: String, val chatId: Long = 0L) : StorageState
+}
+
+/** A place where TG Drive can keep files: Saved Messages or one of your channels. */
+data class StorageChoice(val chatId: Long, val title: String, val kind: Kind) {
+    enum class Kind { SAVED, CHANNEL }
 }
 
 /**
@@ -54,6 +59,18 @@ class TelegramManager(private val context: Context) {
 
     private val _storage = MutableStateFlow<StorageState>(StorageState.Unknown)
     val storage: StateFlow<StorageState> = _storage.asStateFlow()
+
+    private val _avatarPath = MutableStateFlow<String?>(null)
+    /** Path of your Telegram profile picture on this phone, or null if you have none. */
+    val avatarPath: StateFlow<String?> = _avatarPath.asStateFlow()
+
+    private val _choices = MutableStateFlow<List<StorageChoice>>(emptyList())
+    val choices: StateFlow<List<StorageChoice>> = _choices.asStateFlow()
+
+    private val _choicesLoading = MutableStateFlow(false)
+    val choicesLoading: StateFlow<Boolean> = _choicesLoading.asStateFlow()
+
+    @Volatile private var myId = 0L
 
     private val updateListeners = CopyOnWriteArrayList<(TdApi.Object) -> Unit>()
 
@@ -110,7 +127,7 @@ class TelegramManager(private val context: Context) {
         client?.send(query, Client.ResultHandler { result ->
             if (result is TdApi.Chat) {
                 store.putString(KEY_STORAGE, result.id.toString())
-                _storage.value = StorageState.Ready(result.title)
+                _storage.value = StorageState.Ready(result.title, result.id)
             } else {
                 _storage.value = StorageState.NotCreated
                 if (result is TdApi.Error) _error.value = friendlyError(result)
@@ -127,7 +144,7 @@ class TelegramManager(private val context: Context) {
         }
         client?.send(TdApi.GetChat(id), Client.ResultHandler { result ->
             if (result is TdApi.Chat) {
-                _storage.value = StorageState.Ready(result.title)
+                _storage.value = StorageState.Ready(storageTitle(result), result.id)
             } else {
                 store.remove(KEY_STORAGE)
                 _storage.value = StorageState.NotCreated
@@ -202,6 +219,8 @@ class TelegramManager(private val context: Context) {
 
     private fun onUpdate(obj: TdApi.Object) {
         if (obj is TdApi.UpdateAuthorizationState) handleAuth(obj.authorizationState)
+        // Changing your Telegram profile picture shows up here by itself.
+        if (obj is TdApi.UpdateUser && obj.user.id == myId && myId != 0L) updateAvatar(obj.user)
         for (listener in updateListeners) {
             try {
                 listener(obj)
@@ -257,6 +276,8 @@ class TelegramManager(private val context: Context) {
     private fun onClosed() {
         client = null
         _userName.value = null
+        _avatarPath.value = null
+        myId = 0L
         _storage.value = StorageState.Unknown
         when {
             forgetCredentialsAfterClose -> {
@@ -278,9 +299,98 @@ class TelegramManager(private val context: Context) {
         _auth.value = AuthState.NeedCredentials
     }
 
+    private fun updateAvatar(user: TdApi.User) {
+        val file = user.profilePhoto?.small
+        if (file == null) {
+            _avatarPath.value = null
+            return
+        }
+        val local = file.local
+        if (local != null && local.isDownloadingCompleted && !local.path.isNullOrEmpty()) {
+            _avatarPath.value = local.path
+            return
+        }
+        client?.send(TdApi.DownloadFile(file.id, 1, 0, 0, true), Client.ResultHandler { result ->
+            if (result is TdApi.File) {
+                val l = result.local
+                if (l != null && l.isDownloadingCompleted && !l.path.isNullOrEmpty()) _avatarPath.value = l.path
+            }
+        })
+    }
+
+    private fun storageTitle(chat: TdApi.Chat): String =
+        if (chat.id == myId && myId != 0L) "Saved Messages" else chat.title
+
+    /** Makes [choice] the place where files are uploaded to and listed from. */
+    fun selectStorage(choice: StorageChoice) {
+        store.putString(KEY_STORAGE, choice.chatId.toString())
+        _storage.value = StorageState.Ready(choice.title, choice.chatId)
+    }
+
+    /**
+     * Finds the places you can keep files in: Saved Messages and the channels you own or manage
+     * (you can post in those). The list is for the picker on the Home page.
+     */
+    fun loadChoices() {
+        val c = client ?: return
+        if (_choicesLoading.value) return
+        _choicesLoading.value = true
+        c.send(TdApi.LoadChats(null, 200), Client.ResultHandler { _ ->
+            // "All chats are loaded" comes back as an error; the list below is fine either way.
+            c.send(TdApi.GetChats(null, 200), Client.ResultHandler { r ->
+                if (r !is TdApi.Chats) {
+                    _choicesLoading.value = false
+                    return@ResultHandler
+                }
+                val ids = r.chatIds ?: LongArray(0)
+                if (ids.isEmpty()) {
+                    _choices.value = emptyList()
+                    _choicesLoading.value = false
+                    return@ResultHandler
+                }
+                val found = java.util.concurrent.ConcurrentLinkedQueue<StorageChoice>()
+                val pending = java.util.concurrent.atomic.AtomicInteger(ids.size)
+                fun oneDone() {
+                    if (pending.decrementAndGet() == 0) {
+                        val list = found.toList().sortedWith(
+                            compareBy({ it.kind != StorageChoice.Kind.SAVED }, { it.title.lowercase() }),
+                        )
+                        _choices.value = list
+                        _choicesLoading.value = false
+                    }
+                }
+                for (id in ids) {
+                    c.send(TdApi.GetChat(id), Client.ResultHandler { chatResult ->
+                        val chat = chatResult as? TdApi.Chat
+                        val type = chat?.type
+                        when {
+                            chat == null -> oneDone()
+                            type is TdApi.ChatTypePrivate && type.userId == myId && myId != 0L -> {
+                                found.add(StorageChoice(chat.id, "Saved Messages", StorageChoice.Kind.SAVED))
+                                oneDone()
+                            }
+                            type is TdApi.ChatTypeSupergroup && type.isChannel -> {
+                                c.send(TdApi.GetSupergroup(type.supergroupId), Client.ResultHandler { sg ->
+                                    val status = (sg as? TdApi.Supergroup)?.status
+                                    if (status is TdApi.ChatMemberStatusCreator || status is TdApi.ChatMemberStatusAdministrator) {
+                                        found.add(StorageChoice(chat.id, chat.title, StorageChoice.Kind.CHANNEL))
+                                    }
+                                    oneDone()
+                                })
+                            }
+                            else -> oneDone()
+                        }
+                    })
+                }
+            })
+        })
+    }
+
     private fun loadMe() {
         send(TdApi.GetMe()) { result ->
             if (result is TdApi.User) {
+                myId = result.id
+                updateAvatar(result)
                 val name = listOf(result.firstName, result.lastName)
                     .filter { !it.isNullOrBlank() }
                     .joinToString(" ")

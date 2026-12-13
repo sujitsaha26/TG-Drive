@@ -184,7 +184,18 @@ class MainActivity : FragmentActivity() {
                     LaunchedEffect(Unit) { updates.check() }
                     // Read the channel as soon as it is ready.
                     val storageReady = storage is StorageState.Ready
-                    LaunchedEffect(storageReady) { if (storageReady) library.refresh() }
+                    val storageChatId = (storage as? StorageState.Ready)?.chatId
+                    var shownChatId by remember { mutableStateOf<Long?>(null) }
+                    LaunchedEffect(storageChatId) {
+                        if (storageChatId != null) {
+                            // First time: just read. A different place was picked: forget the old list first.
+                            if (shownChatId != null && shownChatId != storageChatId) library.switchChat() else library.refresh()
+                            shownChatId = storageChatId
+                        }
+                    }
+                    val avatarPath by telegram.avatarPath.collectAsState()
+                    val storageChoices by telegram.choices.collectAsState()
+                    val choicesLoading by telegram.choicesLoading.collectAsState()
 
                     var tab by rememberSaveable { mutableIntStateOf(0) }
                     var categoryIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -311,7 +322,13 @@ class MainActivity : FragmentActivity() {
                                 when (tab) {
                                     0 -> HomeScreen(
                                         userName = userName,
+                                        avatarPath = avatarPath,
                                         channelTitle = channelTitle,
+                                        selectedChatId = storageChatId ?: 0L,
+                                        choices = storageChoices,
+                                        choicesLoading = choicesLoading,
+                                        onLoadChoices = telegram::loadChoices,
+                                        onSelectStorage = telegram::selectStorage,
                                         stats = stats,
                                         loading = libraryLoading,
                                         notice = libraryNotice,
