@@ -4,7 +4,15 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import android.os.SystemClock
+import android.view.WindowManager
+import com.tgdrive.app.security.AppLock
+import com.tgdrive.app.security.LockLogic
+import com.tgdrive.app.ui.LockScreen
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -74,12 +82,59 @@ private sealed interface Viewer {
     data class Media(val request: MediaRequest) : Viewer
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private lateinit var appLock: AppLock
+    private var leftAt: Long? = null
+    private var locked by mutableStateOf(false)
+
+    override fun onStop() {
+        super.onStop()
+        if (!locked) leftAt = SystemClock.elapsedRealtime()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (appLock.settings.pinSet && !locked &&
+            LockLogic.shouldLock(leftAt, SystemClock.elapsedRealtime(), appLock.settings.delay.millis)
+        ) {
+            locked = true
+        }
+        leftAt = null
+    }
+
+    private fun applyScreenshotBlock(block: Boolean) {
+        if (block) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    private fun biometricReady(): Boolean =
+        BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+
+    private fun askBiometric(onSuccess: () -> Unit) {
+        val prompt = BiometricPrompt(
+            this,
+            ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
+            },
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock TG Drive")
+            .setNegativeButtonText("Use PIN")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+            .build()
+        prompt.authenticate(info)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appLock = AppLock(applicationContext)
+        locked = appLock.settings.pinSet
+        applyScreenshotBlock(appLock.settings.blockScreenshots)
         // Android 13+ asks before an app may show the "transfer in progress" notification.
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -287,6 +342,12 @@ class MainActivity : ComponentActivity() {
                                         onCheckUpdate = updates::check,
                                         onInstallUpdate = updates::install,
                                         onLogout = telegram::logOut,
+                                        appLock = appLock,
+                                        biometricAvailable = biometricReady(),
+                                        onBlockScreenshots = { on ->
+                                            appLock.setBlockScreenshots(on)
+                                            applyScreenshotBlock(on)
+                                        },
                                         contentPadding = padding,
                                     )
                                 }
@@ -307,6 +368,17 @@ class MainActivity : ComponentActivity() {
                                 onClose = { viewer = null },
                             )
                             null -> Unit
+                        }
+
+                        if (locked) {
+                            LockScreen(
+                                appLock = appLock,
+                                biometricReady = biometricReady(),
+                                onUnlocked = { locked = false },
+                                onAskBiometric = { askBiometric { locked = false } },
+                            )
+                            // Back must not reveal the app behind the lock.
+                            BackHandler { moveTaskToBack(true) }
                         }
                     }
                 }
