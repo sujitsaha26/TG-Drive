@@ -1,0 +1,157 @@
+package com.tgdrive.app.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tgdrive.app.transfer.Categories
+import com.tgdrive.app.transfer.FileCategory
+import com.tgdrive.app.transfer.LibraryItem
+import com.tgdrive.app.transfer.formatBytes
+import java.text.DateFormat
+import java.util.Date
+
+/** What a file row lets the person do with a file. */
+class FileActions(
+    val onDownload: (LibraryItem) -> Unit,
+    val onCancel: (LibraryItem) -> Unit,
+    val onOpen: (LibraryItem) -> Unit,
+    val onSave: (LibraryItem) -> Unit,
+    val onRemoveCopy: (LibraryItem) -> Unit,
+)
+
+/**
+ * One file: coloured icon, name, size and date, and the one action that fits its state
+ * (download, view/play/open, or cancel). Less common actions sit in the "more" menu.
+ */
+@Composable
+fun FileRow(
+    item: LibraryItem,
+    dateFormat: DateFormat,
+    actions: FileActions,
+    modifier: Modifier = Modifier,
+) {
+    val kind = Categories.of(item.name, item.mimeType)
+    val progress = item.progress
+    val onPhone = item.localPath != null
+    val canOpenNow = onPhone || kind == FileCategory.PHOTOS
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable {
+                when {
+                    progress != null -> Unit
+                    canOpenNow -> actions.onOpen(item)
+                    else -> actions.onDownload(item)
+                }
+            }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CategoryTile(kind)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val size = if (item.sizeBytes > 0) formatBytes(item.sizeBytes) + ", " else ""
+                val where = when {
+                    progress != null -> "Downloading ${(progress * 100).toInt()}%"
+                    onPhone -> "On this phone"
+                    else -> "Cloud only"
+                }
+                Text(
+                    size + dateFormat.format(Date(item.dateSeconds * 1000L)) + ", " + where,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (progress != null) {
+                IconButton(onClick = { actions.onCancel(item) }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Cancel download")
+                }
+            } else {
+                val (icon, label) = primaryAction(kind, canOpenNow)
+                IconButton(onClick = { if (canOpenNow) actions.onOpen(item) else actions.onDownload(item) }) {
+                    Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary)
+                }
+                RowMenu(item, kind, actions)
+            }
+        }
+        if (progress != null) {
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            )
+        }
+        if (item.error != null) {
+            Text(
+                item.error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+private fun primaryAction(kind: FileCategory, canOpenNow: Boolean): Pair<ImageVector, String> = when {
+    !canOpenNow -> Icons.Filled.Download to "Download"
+    kind == FileCategory.PHOTOS -> Icons.Filled.Visibility to "View"
+    kind == FileCategory.VIDEOS || kind == FileCategory.AUDIO -> Icons.Filled.PlayArrow to "Play"
+    else -> Icons.AutoMirrored.Filled.OpenInNew to "Open"
+}
+
+@Composable
+private fun RowMenu(item: LibraryItem, kind: FileCategory, actions: FileActions) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (item.localPath != null) {
+                DropdownMenuItem(
+                    text = { Text("Save to phone") },
+                    onClick = { open = false; actions.onSave(item) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Free up space on phone") },
+                    onClick = { open = false; actions.onRemoveCopy(item) },
+                )
+            } else {
+                DropdownMenuItem(
+                    text = { Text("Download") },
+                    onClick = { open = false; actions.onDownload(item) },
+                )
+            }
+        }
+    }
+}

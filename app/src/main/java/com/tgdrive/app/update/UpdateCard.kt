@@ -5,28 +5,41 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
+/**
+ * The update status. With [compact] (used on Home) it stays hidden unless there is something to do,
+ * so the dashboard is not cluttered by "you are up to date".
+ */
 @Composable
 fun UpdateCard(
     state: UpdateState,
     onCheck: () -> Unit,
     onInstall: (UpdateInfo) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    if (compact && (state == UpdateState.Idle || state == UpdateState.Checking ||
+            state == UpdateState.UpToDate || state == UpdateState.NoRelease)
+    ) return
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = if (compact) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("App updates", style = MaterialTheme.typography.titleMedium)
+            if (!compact) Text("App updates", style = MaterialTheme.typography.titleMedium)
             when (state) {
                 UpdateState.Idle -> {
                     OutlinedButton(onClick = onCheck) { Text("Check for updates") }
@@ -44,7 +57,7 @@ fun UpdateCard(
                     OutlinedButton(onClick = onCheck) { Text("Check again") }
                 }
                 is UpdateState.Available -> {
-                    Text("New version ${state.info.versionName} is available.")
+                    Text("New version ${state.info.versionName} is ready.", style = MaterialTheme.typography.titleSmall)
                     Button(onClick = { onInstall(state.info) }) { Text("Update now") }
                 }
                 is UpdateState.NeedsPermission -> {
@@ -52,11 +65,11 @@ fun UpdateCard(
                     Button(onClick = { onInstall(state.info) }) { Text("Update now") }
                 }
                 is UpdateState.Downloading -> {
-                    Text("Downloading ${(state.progress * 100).toInt()}%")
+                    Text("Downloading update, ${(state.progress * 100).toInt()}%")
                     LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
                 }
                 UpdateState.Installing -> {
-                    Text("Installing... confirm if Android asks.")
+                    Text("Installing. Confirm if Android asks.")
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 is UpdateState.Failed -> {
