@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tgdrive.app.transfer.Categories
 import com.tgdrive.app.transfer.FileCategory
 import com.tgdrive.app.transfer.LibraryItem
 import com.tgdrive.app.transfer.SortBy
@@ -106,6 +107,12 @@ fun LibraryRow(
                 size + dateFormat.format(Date(item.dateSeconds * 1000L)),
                 style = MaterialTheme.typography.bodySmall,
             )
+            val kind = Categories.of(item.name, item.mimeType)
+            val openLabel = when (kind) {
+                FileCategory.PHOTOS -> "View"
+                FileCategory.VIDEOS, FileCategory.AUDIO -> "Play"
+                else -> "Open"
+            }
             val progress = item.progress
             when {
                 progress != null -> {
@@ -115,10 +122,17 @@ fun LibraryRow(
                 }
                 item.localPath != null -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onOpen(item) }) { Text("Open") }
+                        Button(onClick = { onOpen(item) }) { Text(openLabel) }
                         OutlinedButton(onClick = { onSave(item) }) { Text("Save to phone") }
                     }
                     TextButton(onClick = { onRemoveCopy(item) }) { Text("Free up space on phone") }
+                }
+                kind == FileCategory.PHOTOS -> {
+                    // A photo can be viewed straight away; it downloads while the viewer opens.
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onOpen(item) }) { Text("View") }
+                        OutlinedButton(onClick = { onDownload(item) }) { Text("Download") }
+                    }
                 }
                 else -> Button(onClick = { onDownload(item) }) { Text("Download") }
             }

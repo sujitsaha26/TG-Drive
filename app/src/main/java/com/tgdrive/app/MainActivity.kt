@@ -5,10 +5,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -32,8 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tgdrive.app.playback.MediaPlayerScreen
+import com.tgdrive.app.playback.MediaRequest
 import com.tgdrive.app.telegram.AuthState
 import com.tgdrive.app.telegram.StorageState
+import com.tgdrive.app.transfer.Categories
 import com.tgdrive.app.transfer.FileCategory
 import com.tgdrive.app.transfer.FileOpener
 import com.tgdrive.app.transfer.LibraryFilter
@@ -43,11 +48,18 @@ import com.tgdrive.app.ui.ConnectedCard
 import com.tgdrive.app.ui.LibraryHeader
 import com.tgdrive.app.ui.LibraryRow
 import com.tgdrive.app.ui.LoginCard
+import com.tgdrive.app.ui.PhotoViewer
 import com.tgdrive.app.ui.UploadsCard
 import com.tgdrive.app.ui.theme.TGDriveTheme
 import com.tgdrive.app.update.UpdateCard
 import com.tgdrive.app.update.UpdateViewModel
 import java.text.DateFormat
+
+/** What is open on top of the file list, if anything. */
+private sealed interface Viewer {
+    data class Photos(val ids: List<Long>, val start: Int) : Viewer
+    data class Media(val request: MediaRequest) : Viewer
+}
 
 class MainActivity : ComponentActivity() {
     private val notificationPermission =
@@ -98,6 +110,9 @@ class MainActivity : ComponentActivity() {
                         LibraryFilter.apply(libraryItems, category, query, sort)
                     }
                     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+                    val itemsById = remember(libraryItems) { libraryItems.associateBy { it.messageId } }
+                    var viewer by remember { mutableStateOf<Viewer?>(null) }
+                    BackHandler(enabled = viewer != null) { viewer = null }
 
                     // "Save to phone": the system asks where to put the file.
                     var pendingSave by remember { mutableStateOf<LibraryItem?>(null) }
@@ -107,6 +122,7 @@ class MainActivity : ComponentActivity() {
                         if (uri != null && item != null) library.saveTo(item, uri)
                     }
 
+                    Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
@@ -176,7 +192,28 @@ class MainActivity : ComponentActivity() {
                                     dateFormat = dateFormat,
                                     onDownload = library::download,
                                     onCancel = library::cancelDownload,
-                                    onOpen = { f -> FileOpener.open(context, f)?.let(library::setNotice) },
+                                    onOpen = { f ->
+                                        when (Categories.of(f.name, f.mimeType)) {
+                                            FileCategory.PHOTOS -> {
+                                                val ids = visible
+                                                    .filter { Categories.of(it.name, it.mimeType) == FileCategory.PHOTOS }
+                                                    .map { it.messageId }
+                                                viewer = Viewer.Photos(ids, ids.indexOf(f.messageId).coerceAtLeast(0))
+                                            }
+                                            FileCategory.VIDEOS ->
+                                                viewer = Viewer.Media(MediaRequest(f.messageId, listOf(f.messageId), true))
+                                            FileCategory.AUDIO -> {
+                                                // Songs already on the phone, in the order shown, play one after another.
+                                                val queue = visible
+                                                    .filter { Categories.of(it.name, it.mimeType) == FileCategory.AUDIO && it.localPath != null }
+                                                    .map { it.messageId }
+                                                viewer = Viewer.Media(
+                                                    MediaRequest(f.messageId, queue.ifEmpty { listOf(f.messageId) }, false),
+                                                )
+                                            }
+                                            else -> FileOpener.open(context, f)?.let(library::setNotice)
+                                        }
+                                    },
                                     onSave = { f ->
                                         pendingSave = f
                                         saver.launch(f.name)
@@ -185,6 +222,22 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
+                    }
+                    when (val v = viewer) {
+                        is Viewer.Photos -> PhotoViewer(
+                            ids = v.ids,
+                            startIndex = v.start,
+                            itemsById = itemsById,
+                            onDownload = library::download,
+                            onClose = { viewer = null },
+                        )
+                        is Viewer.Media -> MediaPlayerScreen(
+                            request = v.request,
+                            itemsById = itemsById,
+                            onClose = { viewer = null },
+                        )
+                        null -> Unit
+                    }
                     }
                 }
             }
