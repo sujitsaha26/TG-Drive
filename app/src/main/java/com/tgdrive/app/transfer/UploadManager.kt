@@ -67,6 +67,8 @@ class UploadManager(
     }
 
     fun enqueue(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        TransferService.ensureRunning(context)
         uris.forEach { queue.trySend(it) }
     }
 

@@ -117,6 +117,7 @@ class LibraryManager(
     }
 
     fun download(item: LibraryItem) {
+        TransferService.ensureRunning(context)
         setItem(item.fileId) { it.copy(progress = 0f, error = null) }
         telegram.request(TdApi.DownloadFile(item.fileId, 16, 0, 0, false)) { result ->
             if (result is TdApi.Error) {
