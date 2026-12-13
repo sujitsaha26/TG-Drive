@@ -15,6 +15,13 @@ fun safeFileName(name: String): String {
     return cleaned.takeLast(120)
 }
 
+/** "photo.JPG" -> "jpg", "archive" -> "". */
+fun fileExtension(name: String): String {
+    val dot = name.lastIndexOf('.')
+    if (dot < 0 || dot == name.lastIndex) return ""
+    return name.substring(dot + 1).lowercase(Locale.ROOT)
+}
+
 /** 1536 -> "1.5 KB". Uses 1000-based units like most phones do. */
 fun formatBytes(bytes: Long): String {
     if (bytes < 1000) return "$bytes B"

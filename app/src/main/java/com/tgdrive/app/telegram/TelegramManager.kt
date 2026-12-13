@@ -175,6 +175,16 @@ class TelegramManager(private val context: Context) {
     fun storageChatId(): Long? =
         (_storage.value as? StorageState.Ready)?.let { store.getString(KEY_STORAGE)?.toLongOrNull() }
 
+    /** Sends any TDLib request. [onResult] gets the answer object or a [TdApi.Error]. */
+    fun request(query: TdApi.Function<*>, onResult: (TdApi.Object) -> Unit) {
+        val current = client
+        if (current == null) {
+            onResult(TdApi.Error(500, "Not connected to Telegram"))
+            return
+        }
+        current.send(query, Client.ResultHandler { result -> onResult(result) })
+    }
+
     /** Sends a local file to a chat as an unchanged document. [onResult] gets the Message or an Error. */
     fun sendDocument(chatId: Long, path: String, onResult: (TdApi.Object) -> Unit) {
         val document = TdApi.InputDocument(TdApi.InputFileLocal(path), null, true)

@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -25,6 +26,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tgdrive.app.telegram.AuthState
 import com.tgdrive.app.telegram.StorageState
 import com.tgdrive.app.ui.ConnectedCard
+import com.tgdrive.app.transfer.FileOpener
+import com.tgdrive.app.ui.LibraryCard
 import com.tgdrive.app.ui.LoginCard
 import com.tgdrive.app.ui.UploadsCard
 import com.tgdrive.app.ui.theme.TGDriveTheme
@@ -37,6 +40,7 @@ class MainActivity : ComponentActivity() {
         val versionName = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
         val telegram = (application as TgDriveApp).telegram
         val uploads = (application as TgDriveApp).uploads
+        val library = (application as TgDriveApp).library
         setContent {
             TGDriveTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -47,6 +51,13 @@ class MainActivity : ComponentActivity() {
                     val userName by telegram.userName.collectAsState()
                     val storage by telegram.storage.collectAsState()
                     val uploadItems by uploads.items.collectAsState()
+                    val libraryItems by library.items.collectAsState()
+                    val libraryLoading by library.loading.collectAsState()
+                    val libraryNotice by library.notice.collectAsState()
+                    val context = LocalContext.current
+                    // Read the channel as soon as it is ready.
+                    val storageReady = storage is StorageState.Ready
+                    LaunchedEffect(storageReady) { if (storageReady) library.refresh() }
                     // Look for a new version each time the app is opened.
                     LaunchedEffect(Unit) { updates.check() }
 
@@ -77,6 +88,19 @@ class MainActivity : ComponentActivity() {
                                     items = uploadItems,
                                     onPicked = uploads::enqueue,
                                     onClearFinished = uploads::clearFinished,
+                                )
+                                LibraryCard(
+                                    items = libraryItems,
+                                    loading = libraryLoading,
+                                    notice = libraryNotice,
+                                    onRefresh = library::refresh,
+                                    onDownload = library::download,
+                                    onCancel = library::cancelDownload,
+                                    onOpen = { item ->
+                                        FileOpener.open(context, item)?.let(library::setNotice)
+                                    },
+                                    onSave = library::saveTo,
+                                    onRemoveCopy = library::removeFromPhone,
                                 )
                             }
                         } else {

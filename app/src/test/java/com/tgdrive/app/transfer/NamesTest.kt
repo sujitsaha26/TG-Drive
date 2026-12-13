@@ -24,6 +24,14 @@ class NamesTest {
     }
 
     @Test
+    fun extensionIsLowercasedOrEmpty() {
+        assertEquals("jpg", fileExtension("photo.JPG"))
+        assertEquals("gz", fileExtension("backup.tar.gz"))
+        assertEquals("", fileExtension("archive"))
+        assertEquals("", fileExtension("ends."))
+    }
+
+    @Test
     fun bytesAreFormatted() {
         assertEquals("999 B", formatBytes(999))
         assertEquals("1.5 KB", formatBytes(1_500))
