@@ -12,6 +12,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.DropdownMenu
@@ -45,6 +48,10 @@ class FileActions(
     val onOpen: (LibraryItem) -> Unit,
     val onSave: (LibraryItem) -> Unit,
     val onRemoveCopy: (LibraryItem) -> Unit,
+    val onToggleFavorite: (LibraryItem) -> Unit,
+    val onDelete: (LibraryItem) -> Unit,
+    /** Message ids of starred files. */
+    val favorites: Set<Long>,
 )
 
 /**
@@ -78,7 +85,23 @@ fun FileRow(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CategoryTile(kind)
             Column(modifier = Modifier.weight(1f)) {
-                Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        item.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (item.messageId in actions.favorites) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = "Favorite",
+                            tint = Color(0xFFE8A91C),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
                 val size = if (item.sizeBytes > 0) formatBytes(item.sizeBytes) + ", " else ""
                 val where = when {
                     item.busy != null -> item.busy
@@ -144,6 +167,10 @@ private fun RowMenu(item: LibraryItem, kind: FileCategory, actions: FileActions)
             Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(if (item.messageId in actions.favorites) "Remove from favorites" else "Add to favorites") },
+                onClick = { open = false; actions.onToggleFavorite(item) },
+            )
             if (item.localPath != null) {
                 DropdownMenuItem(
                     text = { Text("Save to phone") },
@@ -159,6 +186,10 @@ private fun RowMenu(item: LibraryItem, kind: FileCategory, actions: FileActions)
                     onClick = { open = false; actions.onDownload(item) },
                 )
             }
+            DropdownMenuItem(
+                text = { Text("Delete from cloud", color = MaterialTheme.colorScheme.error) },
+                onClick = { open = false; actions.onDelete(item) },
+            )
         }
     }
 }

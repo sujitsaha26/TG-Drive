@@ -59,6 +59,9 @@ import com.tgdrive.app.transfer.LibraryItem
 import com.tgdrive.app.transfer.SortBy
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.tgdrive.app.transfer.LibraryStats
+import com.tgdrive.app.transfer.UserLists
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import com.tgdrive.app.transfer.TransferSummary
 import com.tgdrive.app.ui.FileActions
 import com.tgdrive.app.ui.FilesScreen
@@ -149,6 +152,7 @@ class MainActivity : FragmentActivity() {
         val library = app.library
 
         val themePrefs = ThemePrefs(this)
+        val lists = UserLists(applicationContext)
 
         setContent {
             var themeMode by remember { mutableStateOf(themePrefs.load()) }
@@ -185,8 +189,19 @@ class MainActivity : FragmentActivity() {
                     var query by rememberSaveable { mutableStateOf("") }
                     val category = FileCategory.entries[categoryIndex]
                     val sort = SortBy.entries[sortIndex]
-                    val visible = remember(libraryItems, category, query, sort) {
-                        LibraryFilter.apply(libraryItems, category, query, sort)
+                    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
+                    var recentOnly by rememberSaveable { mutableStateOf(false) }
+                    val favorites = lists.favorites
+                    val recents = lists.recents
+                    val visible = remember(libraryItems, category, query, sort, favoritesOnly, recentOnly, favorites, recents) {
+                        LibraryFilter.apply(
+                            libraryItems,
+                            category,
+                            query,
+                            sort,
+                            favorites = if (favoritesOnly) favorites else null,
+                            recents = if (recentOnly) recents else null,
+                        )
                     }
                     val stats = remember(libraryItems) { LibraryStats.compute(libraryItems) }
                     val recent = remember(libraryItems) { libraryItems.sortedByDescending { it.dateSeconds }.take(5) }
@@ -198,6 +213,7 @@ class MainActivity : FragmentActivity() {
                     BackHandler(enabled = viewer == null && storageReady && tab != 0) { tab = 0 }
 
                     // "Save to phone": the system asks where to put the file.
+                    var pendingDelete by remember { mutableStateOf<LibraryItem?>(null) }
                     var pendingSave by remember { mutableStateOf<LibraryItem?>(null) }
                     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
                         val item = pendingSave
@@ -208,6 +224,7 @@ class MainActivity : FragmentActivity() {
 
                     // Opening a file depends on its kind: photos and media open inside the app.
                     val openFile: (LibraryItem) -> Unit = { f ->
+                        lists.noteOpened(f.messageId)
                         when (Categories.of(f.name, f.mimeType)) {
                             FileCategory.PHOTOS -> {
                                 val ids = visibleOrAll(visible, libraryItems)
@@ -238,6 +255,9 @@ class MainActivity : FragmentActivity() {
                             saver.launch(f.name)
                         },
                         onRemoveCopy = library::removeFromPhone,
+                        onToggleFavorite = { lists.toggleFavorite(it.messageId) },
+                        onDelete = { pendingDelete = it },
+                        favorites = favorites,
                     )
 
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -320,6 +340,10 @@ class MainActivity : FragmentActivity() {
                                         sort = sort,
                                         onNextSort = { sortIndex = (sortIndex + 1) % SortBy.entries.size },
                                         onRefresh = library::refresh,
+                                        favoritesOnly = favoritesOnly,
+                                        onFavoritesOnly = { favoritesOnly = it },
+                                        recentOnly = recentOnly,
+                                        onRecentOnly = { recentOnly = it },
                                         dateFormat = dateFormat,
                                         actions = actions,
                                         contentPadding = padding,
@@ -368,6 +392,25 @@ class MainActivity : FragmentActivity() {
                                 onClose = { viewer = null },
                             )
                             null -> Unit
+                        }
+
+                        pendingDelete?.let { target ->
+                            AlertDialog(
+                                onDismissRequest = { pendingDelete = null },
+                                title = { Text("Delete this file?") },
+                                text = {
+                                    Text(
+                                        "\"${target.name}\" will be removed from your Telegram channel and from this phone. " +
+                                            "This cannot be undone.",
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { pendingDelete = null; library.delete(target) }) {
+                                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                                    }
+                                },
+                                dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Keep it") } },
+                            )
                         }
 
                         if (locked) {

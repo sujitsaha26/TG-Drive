@@ -62,3 +62,30 @@ class CategoriesTest {
         assertEquals(listOf(3L, 2L, 1L), LibraryFilter.apply(items, FileCategory.ALL, "", SortBy.SIZE).map { it.messageId })
     }
 }
+
+class UserListFilterTest {
+    private fun item(id: Long, name: String = "f$id.txt") = LibraryItem(
+        messageId = id, name = name, mimeType = "", sizeBytes = 1, dateSeconds = id.toInt(),
+        fileId = id.toInt(), localPath = null, progress = null, error = null,
+    )
+
+    private val all = listOf(item(1), item(2), item(3))
+
+    @Test
+    fun favoritesOnlyKeepsStarredFiles() {
+        val r = LibraryFilter.apply(all, FileCategory.ALL, "", SortBy.NEWEST, favorites = setOf(1L, 3L))
+        assertEquals(listOf(3L, 1L), r.map { it.messageId })
+    }
+
+    @Test
+    fun recentsAreOrderedByWhenTheyWereOpened() {
+        val r = LibraryFilter.apply(all, FileCategory.ALL, "", SortBy.NEWEST, recents = listOf(2L, 1L))
+        assertEquals(listOf(2L, 1L), r.map { it.messageId })
+    }
+
+    @Test
+    fun recentListMovesRepeatsToFrontAndIsCapped() {
+        assertEquals(listOf(2L, 1L, 3L), RecentList.push(listOf(1L, 2L, 3L), 2L))
+        assertEquals(listOf(9L, 1L), RecentList.push(listOf(1L, 2L), 9L, max = 2))
+    }
+}

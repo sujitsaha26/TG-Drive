@@ -50,13 +50,25 @@ object Categories {
 
 object LibraryFilter {
     /** Keeps files of [category] whose name contains every word of [query], then sorts them. */
-    fun apply(items: List<LibraryItem>, category: FileCategory, query: String, sort: SortBy): List<LibraryItem> {
+    fun apply(
+        items: List<LibraryItem>,
+        category: FileCategory,
+        query: String,
+        sort: SortBy,
+        /** When not null, only these files (starred ones). */
+        favorites: Set<Long>? = null,
+        /** When not null, only these files, most recently opened first. */
+        recents: List<Long>? = null,
+    ): List<LibraryItem> {
         val words = query.lowercase(Locale.ROOT).split(' ', '\t').filter { it.isNotBlank() }
         val filtered = items.filter { item ->
             val lowerName = item.name.lowercase(Locale.ROOT)
             (category == FileCategory.ALL || Categories.of(item.name, item.mimeType) == category) &&
+                (favorites == null || item.messageId in favorites) &&
+                (recents == null || item.messageId in recents) &&
                 words.all { lowerName.contains(it) }
         }
+        if (recents != null) return filtered.sortedBy { recents.indexOf(it.messageId) }
         return when (sort) {
             SortBy.NEWEST -> filtered.sortedByDescending { it.dateSeconds }
             SortBy.OLDEST -> filtered.sortedBy { it.dateSeconds }

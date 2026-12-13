@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
@@ -47,6 +49,10 @@ fun FilesScreen(
     sort: SortBy,
     onNextSort: () -> Unit,
     onRefresh: () -> Unit,
+    favoritesOnly: Boolean,
+    onFavoritesOnly: (Boolean) -> Unit,
+    recentOnly: Boolean,
+    onRecentOnly: (Boolean) -> Unit,
     dateFormat: DateFormat,
     actions: FileActions,
     contentPadding: PaddingValues,
@@ -95,6 +101,17 @@ fun FilesScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    FilterChip(
+                        selected = favoritesOnly,
+                        onClick = { onFavoritesOnly(!favoritesOnly) },
+                        label = { Text("Favorites") },
+                        leadingIcon = { Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    )
+                    FilterChip(
+                        selected = recentOnly,
+                        onClick = { onRecentOnly(!recentOnly) },
+                        label = { Text("Opened lately") },
+                    )
                     FileCategory.entries.forEach { c ->
                         FilterChip(
                             selected = c == category,
@@ -118,7 +135,11 @@ fun FilesScreen(
                 }
                 if (!loading && total > 0 && visible.isEmpty()) {
                     Text(
-                        "Nothing matches. Try a shorter search or pick All.",
+                        when {
+                            favoritesOnly -> "No favorites here yet. Tap the three dots on a file and choose Add to favorites."
+                            recentOnly -> "Nothing opened lately. Files you open will show up here."
+                            else -> "Nothing matches. Try a shorter search or pick All."
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

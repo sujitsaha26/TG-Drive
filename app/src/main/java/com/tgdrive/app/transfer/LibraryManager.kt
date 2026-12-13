@@ -189,6 +189,31 @@ class LibraryManager(
         setItem(item.fileId) { it.copy(progress = null) }
     }
 
+    /** Removes the file from the Telegram channel for good (every part, for a split file), and the copy on this phone. */
+    fun delete(item: LibraryItem) {
+        val chatId = telegram.storageChatId() ?: return
+        val ids = if (item.parts.isNotEmpty()) item.parts.map { it.messageId } else listOf(item.messageId)
+        setByMessage(item.messageId) { it.copy(busy = "Deleting", error = null) }
+        telegram.request(TdApi.DeleteMessages(chatId, ids.toLongArray(), true)) { result ->
+            if (result is TdApi.Error) {
+                setByMessage(item.messageId) {
+                    it.copy(busy = null, error = "Could not delete: ${result.message ?: "Telegram refused"}")
+                }
+            } else {
+                if (item.parts.isNotEmpty()) {
+                    joinedFile(item).parentFile?.deleteRecursively()
+                    item.parts.forEach { telegram.request(TdApi.DeleteFile(it.fileId)) { } }
+                } else {
+                    telegram.request(TdApi.DeleteFile(item.fileId)) { }
+                }
+                val gone = ids.toSet()
+                raw = raw.filter { it.messageId !in gone }
+                republish()
+                _notice.value = "Deleted ${item.name}."
+            }
+        }
+    }
+
     /** Deletes only the copy on this phone. The file stays in your Telegram channel. */
     fun removeFromPhone(item: LibraryItem) {
         if (item.parts.isNotEmpty()) {
